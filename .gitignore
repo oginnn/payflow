@@ -1,0 +1,41 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Go binaries & build artifacts
+bin/
+dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+services/auth-service/auth-service
+services/wallet-service/wallet-service
+services/notification-service/notification-service
+
+# Coverage & profiling
+coverage.txt
+coverage.html
+*.prof
+
+# Docker / local data volumes
+pgdata/
+postgres_data/
+rabbitmq_data/
+
+# IDE & Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

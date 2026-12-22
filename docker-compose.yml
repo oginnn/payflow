@@ -1,0 +1,96 @@
+services:
+  # --- INFRASTRUCTURE ---
+  auth_db:
+    image: postgres:16-alpine
+    container_name: payflow_auth_db
+    environment:
+      POSTGRES_USER: ${AUTH_DB_USER}
+      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD}
+      POSTGRES_DB: ${AUTH_DB_NAME}
+    ports:
+      - "${AUTH_DB_PORT}:5432"
+    volumes:
+      - auth_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${AUTH_DB_USER} -d ${AUTH_DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  wallet_db:
+    image: postgres:16-alpine
+    container_name: payflow_wallet_db
+    environment:
+      POSTGRES_USER: ${WALLET_DB_USER}
+      POSTGRES_PASSWORD: ${WALLET_DB_PASSWORD}
+      POSTGRES_DB: ${WALLET_DB_NAME}
+    ports:
+      - "${WALLET_DB_PORT}:5432"
+    volumes:
+      - wallet_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${WALLET_DB_USER} -d ${WALLET_DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: payflow_rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    ports:
+      - "${RABBITMQ_PORT}:5672"
+      - "${RABBITMQ_UI_PORT}:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # --- MICROSERVICES ---
+  auth-service:
+    build: ./services/auth-service
+    container_name: payflow_auth_service
+    ports:
+      - "${AUTH_SERVICE_PORT}:${AUTH_SERVICE_PORT}"
+    environment:
+      PORT: ${AUTH_SERVICE_PORT}
+      DATABASE_URL: "postgres://${AUTH_DB_USER}:${AUTH_DB_PASSWORD}@auth_db:5432/${AUTH_DB_NAME}?sslmode=disable"
+      JWT_SECRET: ${JWT_SECRET}
+    depends_on:
+      auth_db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  wallet-service:
+    build: ./services/wallet-service
+    container_name: payflow_wallet_service
+    ports:
+      - "${WALLET_SERVICE_PORT}:${WALLET_SERVICE_PORT}"
+    environment:
+      PORT: ${WALLET_SERVICE_PORT}
+      DATABASE_URL: "postgres://${WALLET_DB_USER}:${WALLET_DB_PASSWORD}@wallet_db:5432/${WALLET_DB_NAME}?sslmode=disable"
+      RABBITMQ_URL: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/"
+      JWT_SECRET: ${JWT_SECRET}
+    depends_on:
+      wallet_db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  notification-service:
+    build: ./services/notification-service
+    container_name: payflow_notification_service
+    environment:
+      RABBITMQ_URL: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  auth_db_data:
+  wallet_db_data:

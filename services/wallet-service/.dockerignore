@@ -1,0 +1,28 @@
+# Git & docs
+.git
+.gitignore
+README.md
+*.md
+
+# Environment & secrets
+.env
+.env.*
+
+# Build artifacts & tests
+*.exe
+*.test
+*.out
+auth-service
+wallet-service
+notification-service
+bin/
+dist/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
