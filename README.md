@@ -1,6 +1,6 @@
 # PayFlow — Event-Driven Microservices Payment & Digital Wallet
 
-PayFlow is a full-stack microservices portfolio project built with **Go**, **PostgreSQL**, **RabbitMQ**, and **Next.js**. It demonstrates industry-standard distributed system patterns including database-per-service isolation, JWT authentication, atomic financial transactions with row-level locking, indexed pagination, asynchronous event-driven messaging, CORS-enabled APIs, and Docker containerization.
+PayFlow is a full-stack microservices portfolio project built with **Go**, **PostgreSQL**, **RabbitMQ**, and **Next.js**. It demonstrates industry-standard distributed system patterns including database-per-service isolation, clean `internal/` layered architecture, JWT authentication, atomic financial transactions with row-level locking, indexed pagination, asynchronous event-driven messaging, CORS-enabled APIs, and Docker containerization.
 
 ---
 
@@ -41,6 +41,7 @@ PayFlow separates identity management, ledger/wallet operations, and notificatio
 
 ### Key Architectural Highlights
 - **Database-per-Service Isolation:** `auth-service` (`auth_db`) and `wallet-service` (`wallet_db`) own their own PostgreSQL instances to enforce loose coupling.
+- **Clean `internal/` Layered Architecture:** All Go services organize code under `internal/` (`config`, `database`, `broker`/`consumer`, `middleware`, `model`, `repository`, `handler`) following standard Go project conventions and separation of concerns.
 - **Financial Consistency & Concurrency Safety:** Top-ups and transfers run inside explicit SQL transactions (`db.Begin()` + `defer tx.Rollback()`) with PostgreSQL row-level locking (`SELECT ... FOR UPDATE`) to prevent race conditions and double-spending.
 - **Database Indexing:** Composite indexes on `(from_user_id, created_at DESC)` and `(to_user_id, created_at DESC)` optimize paginated transaction history queries.
 - **Event-Driven Notifications:** `wallet-service` publishes `TOPUP` and `TRANSFER` events to RabbitMQ (`wallet_events`), which are asynchronously consumed and manually acknowledged by `notification-service`.
@@ -93,18 +94,37 @@ payflow/
 └── services/
     ├── auth-service/
     │   ├── cmd/main.go
+    │   ├── internal/
+    │   │   ├── config/       # Environment configuration
+    │   │   ├── database/     # PostgreSQL connection & schema init
+    │   │   ├── handler/      # HTTP handlers (Register, Login, Me)
+    │   │   ├── middleware/   # CORS middleware
+    │   │   ├── model/        # User & request structs
+    │   │   └── repository/   # User database queries
     │   ├── Dockerfile
     │   ├── .dockerignore
     │   ├── go.mod
     │   └── go.sum
     ├── wallet-service/
     │   ├── cmd/main.go
+    │   ├── internal/
+    │   │   ├── broker/       # RabbitMQ connection & event publisher
+    │   │   ├── config/       # Environment configuration
+    │   │   ├── database/     # PostgreSQL connection, schema & indexes
+    │   │   ├── handler/      # HTTP handlers (Wallet, TopUp, Transfer, Transactions)
+    │   │   ├── middleware/   # JWT Auth & CORS middleware
+    │   │   ├── model/        # Wallet, Transaction & Event structs
+    │   │   └── repository/   # Atomic SQL transactions & indexed pagination
     │   ├── Dockerfile
     │   ├── .dockerignore
     │   ├── go.mod
     │   └── go.sum
     └── notification-service/
         ├── cmd/main.go
+        ├── internal/
+        │   ├── config/       # Environment configuration
+        │   ├── consumer/     # RabbitMQ consumer with manual ack
+        │   └── model/        # TransactionEvent struct
         ├── Dockerfile
         ├── .dockerignore
         ├── go.mod
