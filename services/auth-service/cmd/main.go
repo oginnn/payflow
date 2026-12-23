@@ -40,7 +40,7 @@ type LoginRequest struct {
 func getEnv(key string) string {
 	val := os.Getenv(key)
 	if val == "" {
-		log.Fatalf("environment variable %s wajib diisi", key)
+		log.Fatalf("environment variable %s is required", key)
 	}
 	return val
 }
@@ -50,7 +50,7 @@ func initDB() {
 	var err error
 	db, err = sql.Open("postgres", dsn)
 	if err != nil {
-		log.Fatalf("gagal membuka koneksi db: %v", err)
+		log.Fatalf("failed to open db connection: %v", err)
 	}
 
 	query := `
@@ -63,10 +63,10 @@ func initDB() {
 	);`
 
 	if _, err = db.Exec(query); err != nil {
-		log.Fatalf("gagal membuat tabel users: %v", err)
+		log.Fatalf("failed to create users table: %v", err)
 	}
 
-	log.Println("auth_db terhubung & table users siap digunakan.")
+	log.Println("auth_db connected & users table is ready.")
 }
 
 func generateJWT(userID int, email string) (string, error) {
@@ -90,7 +90,7 @@ func registerHandler(c *gin.Context) {
 
 	hashed, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal memproses password"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to process password"})
 		return
 	}
 
@@ -102,15 +102,15 @@ func registerHandler(c *gin.Context) {
 
 	if err != nil {
 		if strings.Contains(err.Error(), "duplicate key") {
-			c.JSON(http.StatusConflict, gin.H{"error": "email sudah terdaftar"})
+			c.JSON(http.StatusConflict, gin.H{"error": "email is already registered"})
 			return
 		}
 
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal menyimpan user"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save user"})
 		return
 	}
 
-	c.JSON(http.StatusCreated, gin.H{"message": "registrasi berhasil", "user": user})
+	c.JSON(http.StatusCreated, gin.H{"message": "registration successful", "user": user})
 }
 
 func loginHandler(c *gin.Context) {
@@ -128,18 +128,18 @@ func loginHandler(c *gin.Context) {
 	).Scan(&user.ID, &user.Name, &user.Email, &passwordHash, &user.CreatedAt)
 
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "email atau password salah"})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid email or password"})
 		return
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(passwordHash), []byte(req.Password)); err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "email atau password salah"})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid email or password"})
 		return
 	}
 
 	token, err := generateJWT(user.ID, user.Email)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal membuat token"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to generate token"})
 		return
 	}
 
@@ -149,7 +149,7 @@ func loginHandler(c *gin.Context) {
 func meHandler(c *gin.Context) {
 	authHeader := c.GetHeader("Authorization")
 	if !strings.HasPrefix(authHeader, "Bearer ") {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "token tidak ditemukan"})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "token not found"})
 		return
 	}
 
@@ -159,13 +159,13 @@ func meHandler(c *gin.Context) {
 	})
 
 	if err != nil || !token.Valid {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "token tidak valid"})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid token"})
 		return
 	}
 
 	claims, ok := token.Claims.(jwt.MapClaims)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "claims tidak valid"})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid claims"})
 		return
 	}
 
@@ -176,11 +176,26 @@ func meHandler(c *gin.Context) {
 	).Scan(&user.ID, &user.Name, &user.Email, &user.CreatedAt)
 
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "user tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{"user": user})
+}
+
+func corsMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Writer.Header().Set("Access-Control-Allow-Origin", "http://localhost:3000")
+		c.Writer.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		c.Writer.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+
+		if c.Request.Method == "OPTIONS" {
+			c.AbortWithStatus(204)
+			return
+		}
+
+		c.Next()
+	}
 }
 
 func main() {
@@ -188,6 +203,8 @@ func main() {
 	initDB()
 
 	r := gin.Default()
+	r.Use(corsMiddleware())
+
 	r.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"service": "auth-service", "status": "ok"})
 	})
@@ -196,8 +213,8 @@ func main() {
 	r.GET("/me", meHandler)
 
 	port := getEnv("PORT")
-	log.Printf("auth-service berjalan di port: %s", port)
+	log.Printf("auth-service running on port: %s", port)
 	if err := r.Run(":" + port); err != nil {
-		log.Fatalf("gagal menjalankan server: %v", err)
+		log.Fatalf("failed to start server: %v", err)
 	}
 }

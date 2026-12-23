@@ -59,7 +59,7 @@ type TransactionEvent struct {
 func getEnv(key string) string {
 	val := os.Getenv(key)
 	if val == "" {
-		log.Fatalf("environment variable %s wajib diisi", key)
+		log.Fatalf("environment variable %s is required", key)
 	}
 	return val
 }
@@ -69,11 +69,11 @@ func initDB() {
 	var err error
 	db, err = sql.Open("postgres", dsn)
 	if err != nil {
-		log.Fatalf("gagal membuka koneksi wallet_db: %v", err)
+		log.Fatalf("failed to open wallet_db connection: %v", err)
 	}
 
 	if err = db.Ping(); err != nil {
-		log.Fatalf("gagal ping wallet_db: %v", err)
+		log.Fatalf("failed to ping wallet_db: %v", err)
 	}
 
 	query := `
@@ -99,10 +99,10 @@ func initDB() {
 	ON transactions (to_user_id, created_at DESC);`
 
 	if _, err = db.Exec(query); err != nil {
-		log.Fatalf("gagal membuat tabel wallet/transaction: %v", err)
+		log.Fatalf("failed to create wallet/transaction tables: %v", err)
 	}
 
-	println("wallet_db terhubung dan tabel siap digunakan")
+	log.Println("wallet_db connected and tables are ready.")
 }
 
 func initRabbitMQ() {
@@ -115,28 +115,28 @@ func initRabbitMQ() {
 		if err == nil {
 			break
 		}
-		log.Printf("RabbitMQ belum siap (percobaan %d/10): %v. Mencoba lagi dalam 2 detik...", i, err)
+		log.Printf("RabbitMQ not ready (attempt %d/10): %v. Retrying in 2 seconds...", i, err)
 		time.Sleep(2 * time.Second)
 	}
 	if err != nil {
-		log.Printf("peringatan: gagal konek rabbitmq setelah 10 percobaan (%v) - service tetap jalan tanpa event", err)
+		log.Printf("warning: failed to connect to rabbitmq after 10 attempts (%v) - service running without events", err)
 		return
 	}
 
 	ch, err := conn.Channel()
 	if err != nil {
-		log.Printf("peringatan: gagal membuka channel rabbitmq: %v", err)
+		log.Printf("warning: failed to open rabbitmq channel: %v", err)
 		return
 	}
 
 	_, err = ch.QueueDeclare("wallet_events", true, false, false, false, nil)
 	if err != nil {
-		log.Printf("peringatan: gagal declare queue: %v", err)
+		log.Printf("warning: failed to declare queue: %v", err)
 		return
 	}
 
 	rabbitCh = ch
-	log.Println("RabbitMQ terhubung & queue wallet_events siap.")
+	log.Println("RabbitMQ connected & wallet_events queue is ready.")
 }
 
 func publishEvent(event TransactionEvent) {
@@ -159,7 +159,7 @@ func authMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		authHeader := c.GetHeader("Authorization")
 		if !strings.HasPrefix(authHeader, "Bearer ") {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "token tidak ditemukan"})
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "token not found"})
 			c.Abort()
 			return
 		}
@@ -170,14 +170,14 @@ func authMiddleware() gin.HandlerFunc {
 		})
 
 		if err != nil || !token.Valid {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "token tidak valid"})
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid token"})
 			c.Abort()
 			return
 		}
 
 		claims, ok := token.Claims.(jwt.MapClaims)
 		if !ok {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "claims tidak valid"})
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid claims"})
 			c.Abort()
 			return
 		}
@@ -195,7 +195,7 @@ func getOrCreateWallet(c *gin.Context) {
 	)
 
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal menyiapkan wallet"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to initialize wallet"})
 		return
 	}
 
@@ -205,7 +205,7 @@ func getOrCreateWallet(c *gin.Context) {
 		userID,
 	).Scan(&w.ID, &w.UserID, &w.Balance, &w.CreatedAt, &w.UpdatedAt)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal mengambil wallet"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to retrieve wallet"})
 		return
 	}
 
@@ -222,7 +222,7 @@ func TopUpHandler(c *gin.Context) {
 
 	tx, err := db.Begin()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal memulai transaksi"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to start transaction"})
 		return
 	}
 	defer tx.Rollback()
@@ -232,7 +232,7 @@ func TopUpHandler(c *gin.Context) {
 		userID,
 	)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal menyiapkan wallet"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to initialize wallet"})
 		return
 	}
 
@@ -242,7 +242,7 @@ func TopUpHandler(c *gin.Context) {
 		req.Amount, userID,
 	).Scan(&newBalance)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal menambah saldo"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update balance"})
 		return
 	}
 
@@ -251,12 +251,12 @@ func TopUpHandler(c *gin.Context) {
 		userID, req.Amount,
 	)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal mencatat transaksi"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to record transaction"})
 		return
 	}
 
 	if err := tx.Commit(); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal commit transaksi"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to commit transaction"})
 		return
 	}
 
@@ -266,7 +266,7 @@ func TopUpHandler(c *gin.Context) {
 		Amount:    req.Amount,
 		Timestamp: time.Now(),
 	})
-	c.JSON(http.StatusOK, gin.H{"message": "top-up berhasil", "balance": newBalance})
+	c.JSON(http.StatusOK, gin.H{"message": "top-up successful", "balance": newBalance})
 }
 
 func transferHandler(c *gin.Context) {
@@ -278,41 +278,41 @@ func transferHandler(c *gin.Context) {
 	}
 
 	if req.ToUserId == fromUserID {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "tidak bisa transfer ke diri sendiri"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "cannot transfer to yourself"})
 		return
 	}
 
 	tx, err := db.Begin()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal memulai transaksi"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to start transaction"})
 		return
 	}
 	defer tx.Rollback()
 
-	// row-level locking: kunci baris pengirim agar tidak terjadi race condition
+	// row-level locking: lock sender row to prevent race conditions
 	var fromBalance int64
 	err = tx.QueryRow(
 		`SELECT balance FROM wallets WHERE user_id = $1 FOR UPDATE`,
 		fromUserID,
 	).Scan(&fromBalance)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "wallet pengirim tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "sender wallet not found"})
 		return
 	}
 
 	if fromBalance < req.Amount {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "saldo tidak mencukupi"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "insufficient balance"})
 		return
 	}
 
-	// kunci baris penerima
+	// lock recipient row
 	var toID int
 	err = tx.QueryRow(
 		`SELECT id FROM wallets WHERE user_id = $1 FOR UPDATE`,
 		req.ToUserId,
 	).Scan(&toID)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "wallet penerima tidak ditemukan"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "recipient wallet not found"})
 		return
 	}
 
@@ -322,7 +322,7 @@ func transferHandler(c *gin.Context) {
 	)
 
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal mengurangi saldo"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to deduct sender balance"})
 		return
 	}
 
@@ -332,7 +332,7 @@ func transferHandler(c *gin.Context) {
 	)
 
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal menambah saldo penerima"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to credit recipient balance"})
 		return
 	}
 
@@ -341,12 +341,12 @@ func transferHandler(c *gin.Context) {
 		fromUserID, req.ToUserId, req.Amount,
 	)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal mencatat transaksi"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to record transaction"})
 		return
 	}
 
 	if err := tx.Commit(); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal commit transaksi"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to commit transaction"})
 		return
 	}
 
@@ -358,7 +358,7 @@ func transferHandler(c *gin.Context) {
 		Timestamp:  time.Now(),
 	})
 
-	c.JSON(http.StatusOK, gin.H{"message": "transfer berhasil", "amount": req.Amount})
+	c.JSON(http.StatusOK, gin.H{"message": "transfer successful", "amount": req.Amount})
 }
 
 func getTransactionHandler(c *gin.Context) {
@@ -381,7 +381,7 @@ func getTransactionHandler(c *gin.Context) {
 	offset := (page - 1) * limit
 
 	if txType != "" && txType != "TOPUP" && txType != "TRANSFER" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "parameter type harus TOPUP atau TRANSFER"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "type parameter must be TOPUP or TRANSFER"})
 		return
 	}
 
@@ -398,7 +398,7 @@ func getTransactionHandler(c *gin.Context) {
 	var totalData int
 	countQuery := `SELECT COUNT(*) FROM transactions` + whereClause
 	if err := db.QueryRow(countQuery, whereArgs...).Scan(&totalData); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal menghitung total transaksi"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to count total transactions"})
 		return
 	}
 
@@ -409,7 +409,7 @@ func getTransactionHandler(c *gin.Context) {
 
 	rows, err := db.Query(dataQuery, dataArgs...)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal mengambil riwayat transaksi"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch transaction history"})
 		return
 	}
 	defer rows.Close()
@@ -420,7 +420,7 @@ func getTransactionHandler(c *gin.Context) {
 		var fromUser sql.NullInt64
 
 		if err := rows.Scan(&t.ID, &t.Type, &fromUser, &t.ToUserId, &t.Amount, &t.CreatedAt); err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal membaca data transaksi"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to scan transaction data"})
 			return
 		}
 
@@ -433,7 +433,7 @@ func getTransactionHandler(c *gin.Context) {
 	}
 
 	if err := rows.Err(); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "terjadi gangguan saat membaca riwayat transaksi"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "error occurred while reading transaction history"})
 		return
 	}
 
@@ -453,12 +453,29 @@ func getTransactionHandler(c *gin.Context) {
 	})
 }
 
+func corsMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Writer.Header().Set("Access-Control-Allow-Origin", "http://localhost:3000")
+		c.Writer.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		c.Writer.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+
+		if c.Request.Method == "OPTIONS" {
+			c.AbortWithStatus(204)
+			return
+		}
+
+		c.Next()
+	}
+}
+
 func main() {
 	jwtSecret = []byte(getEnv("JWT_SECRET"))
 	initDB()
 	initRabbitMQ()
 
 	r := gin.Default()
+	r.Use(corsMiddleware())
+
 	r.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"service": "wallet-service", "status": "ok"})
 	})
@@ -470,8 +487,8 @@ func main() {
 	protected.GET("/transactions", getTransactionHandler)
 
 	port := getEnv("PORT")
-	log.Printf("wallet-service berjalan di port: %s", port)
+	log.Printf("wallet-service running on port: %s", port)
 	if err := r.Run(":" + port); err != nil {
-		log.Fatalf("gagal menjalankan wallet-service: %v", err)
+		log.Fatalf("failed to start wallet-service: %v", err)
 	}
 }

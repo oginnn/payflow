@@ -1,16 +1,17 @@
 # PayFlow — Event-Driven Microservices Payment & Digital Wallet
 
-PayFlow is a backend microservices portfolio project built with **Go**, **PostgreSQL**, and **RabbitMQ**. It demonstrates industry-standard distributed system patterns including database-per-service isolation, JWT authentication, atomic financial transactions with row-level locking, indexed pagination, asynchronous event-driven messaging, and multi-stage Docker containerization.
+PayFlow is a full-stack microservices portfolio project built with **Go**, **PostgreSQL**, **RabbitMQ**, and **Next.js**. It demonstrates industry-standard distributed system patterns including database-per-service isolation, JWT authentication, atomic financial transactions with row-level locking, indexed pagination, asynchronous event-driven messaging, CORS-enabled APIs, and Docker containerization.
 
 ---
 
 ## Architecture Overview
 
-PayFlow separates identity management, ledger/wallet operations, and notifications into three independent Go services communicating asynchronously via RabbitMQ.
+PayFlow separates identity management, ledger/wallet operations, and notifications into three independent Go services communicating asynchronously via RabbitMQ, paired with a Next.js web dashboard.
 
 ```text
                            ┌──────────────────────────┐
-                           │     Client / Frontend    │
+                           │   Next.js Web Dashboard  │
+                           │    (App Router :3000)    │
                            └────────────┬─────────────┘
                                         │
                  ┌──────────────────────┴──────────────────────┐
@@ -49,12 +50,20 @@ PayFlow separates identity management, ledger/wallet operations, and notificatio
 
 ## Tech Stack
 
+### Backend
 - **Language:** Go 1.26
 - **HTTP Framework:** Gin (`github.com/gin-gonic/gin`)
 - **Database:** PostgreSQL 16 (`github.com/lib/pq`)
 - **Message Broker:** RabbitMQ 3 (`github.com/rabbitmq/amqp091-go`)
 - **Authentication:** JWT (`github.com/golang-jwt/jwt/v5`)
-- **Environment Management:** `.env` via Docker Compose & `godotenv` for local runs
+
+### Frontend
+- **Framework:** Next.js (App Router)
+- **Language:** TypeScript
+- **Styling:** Tailwind CSS
+
+### Infrastructure
+- **Environment Management:** `.env` (backend) & `frontend/.env.local` (frontend)
 - **Containerization:** Docker & Docker Compose
 
 ---
@@ -67,6 +76,20 @@ payflow/
 ├── .env.example
 ├── .gitignore
 ├── README.md
+├── frontend/
+│   ├── app/
+│   │   ├── login/
+│   │   │   └── page.tsx      # Login page
+│   │   ├── register/
+│   │   │   └── page.tsx      # Registration page
+│   │   ├── globals.css       # Tailwind CSS styles
+│   │   ├── layout.tsx        # Root layout
+│   │   └── page.tsx          # Main Wallet Dashboard
+│   ├── lib/
+│   │   └── api.ts            # Fetch wrapper for auth-service & wallet-service
+│   ├── .dockerignore
+│   ├── .env.local            # Local API URLs (not committed)
+│   └── Dockerfile
 └── services/
     ├── auth-service/
     │   ├── cmd/main.go
@@ -99,9 +122,15 @@ cd payflow
 ```
 
 ### 2. Configure Environment Variables
-Copy `.env.example` to `.env` and update values as needed (especially `JWT_SECRET`):
+Copy `.env.example` to `.env` for the backend and update values as needed (especially `JWT_SECRET`):
 ```bash
 cp .env.example .env
+```
+
+Create `frontend/.env.local` for the Next.js dashboard (ignored by Git):
+```env
+NEXT_PUBLIC_AUTH_API_URL=http://localhost:8081
+NEXT_PUBLIC_WALLET_API_URL=http://localhost:8082
 ```
 
 ### 3. Build and Run All Services
@@ -120,11 +149,21 @@ docker compose logs -f auth-service wallet-service notification-service
 ```
 
 ### Useful Local URLs
+- **Frontend Dashboard:** `http://localhost:3000`
 - **Auth Service Health:** `http://localhost:8081/health`
 - **Wallet Service Health:** `http://localhost:8082/health`
 - **RabbitMQ Management UI:** `http://localhost:15672` *(default: `guest` / `guest`, or values set in `.env`)*
 - **Auth DB (PostgreSQL):** `localhost:5433` (`auth_db`)
 - **Wallet DB (PostgreSQL):** `localhost:5434` (`wallet_db`)
+
+---
+
+## Frontend Features (Next.js Web Dashboard)
+
+- **Authentication:** User registration and login integrated with `auth-service` (`:8081`) using JWT stored in `localStorage`.
+- **Wallet Dashboard:** Real-time balance display, user/wallet ID overview, and protected route redirection.
+- **Instant Top-Up & Transfer:** Forms for adding balance and transferring funds to other PayFlow users by `user_id` via `wallet-service` (`:8082`).
+- **Transaction History:** Filterable table (`All`, `TOPUP`, `TRANSFER`) with server-side pagination.
 
 ---
 
